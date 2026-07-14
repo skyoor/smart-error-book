@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑' if is_edit else '录入' }}错题 - 智能错题本{% endblock %}
+{% block content %}
+<div class="max-w-2xl space-y-4">
+    <h1 class="text-2xl font-bold text-gray-800">
+        {{ '✏️ 编辑错题' if is_edit else '➕ 录入新错题' }}
+    </h1>
+
+    <form method="post"
+          action="{{ '/problems/' + problem.id|string + '/edit' if is_edit else '/problems/add' }}"
+          class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+
+        <!-- ===== 用户输入区 ===== -->
+        <div class="bg-indigo-50 rounded-lg p-4 border border-indigo-100">
+            <h2 class="text-sm font-semibold text-indigo-700 mb-1">📝 填写题目信息</h2>
+            <p class="text-xs text-indigo-400 mb-3">输入题目和你的错误答案后，点「AI 分析」自动补全其余字段</p>
+
+            <!-- 标题 -->
+            <div class="mb-3">
+                <input type="text" name="title" id="title-input" required
+                       value="{{ problem.title if is_edit else '' }}"
+                       placeholder="题目标题（必填）例：二次函数最值问题"
+                       class="w-full px-3 py-2 border border-indigo-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-300 focus:border-indigo-400 outline-none">
+            </div>
+
+            <!-- 题目内容 -->
+            <div class="mb-3">
+                <textarea name="content" id="content-input" rows="4"
+                          placeholder="题目原文……"
+                          class="w-full px-3 py-2 border border-indigo-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">{{ problem.content if is_edit else '' }}</textarea>
+            </div>
+
+            <!-- 我的错误答案 -->
+            <div>
+                <textarea name="my_answer" id="myanswer-input" rows="2"
+                          placeholder="我当时写的错误答案（选填，填了AI分析更准）"
+                          class="w-full px-3 py-2 border border-red-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-red-300">{{ problem.my_answer if is_edit else '' }}</textarea>
+            </div>
+
+            <!-- AI 分析按钮 -->
+            <div class="mt-3 flex items-center gap-3">
+                <button type="button" id="ai-btn" onclick="startAnalysis()"
+                        class="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition disabled:opacity-50 shadow-sm">
+                    🤖 AI 分析
+                </button>
+                <span id="ai-status" class="text-sm"></span>
+            </div>
+        </div>
+
+        <!-- ===== AI 自动填入区 ===== -->
+        <div>
+            <h3 class="text-xs font-semibold text-gray-400 uppercase mb-2 tracking-wide">AI 自动填入（可修改）</h3>
+
+            <!-- 正确答案 -->
+            <div class="mb-3">
+                <label class="block text-sm font-medium text-green-600 mb-1">✅ 正确答案</label>
+                <textarea name="answer" id="answer-input" rows="4"
+                          placeholder="AI 分析后自动填入……"
+                          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-green-300">{{ problem.answer if is_edit else '' }}</textarea>
+            </div>
+
+            <!-- 错误原因 -->
+            <div class="mb-3">
+                <label class="block text-sm font-medium text-orange-600 mb-1">🔍 错误原因诊断</label>
+                <textarea name="error_reason" id="error-input" rows="3"
+                          placeholder="AI 分析后自动填入……"
+                          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-orange-300">{{ problem.error_reason if is_edit else '' }}</textarea>
+            </div>
+
+            <!-- 难度 + 标签 -->
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-1">难度</label>
+                    <div class="flex gap-2 mb-1" id="difficulty-select">
+                        {% for i in range(1, 6) %}
+                        <label class="cursor-pointer text-xl {{ 'opacity-100' if (is_edit and problem.difficulty == i) or (not is_edit and i == 3) else 'opacity-30' }} hover:opacity-80 transition"
+                               data-value="{{ i }}">⭐</label>
+                        {% endfor %}
+                        <input type="hidden" name="difficulty" id="difficulty-input"
+                               value="{{ problem.difficulty if is_edit else 3 }}">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-1">标签</label>
+                    <input type="text" name="tags" id="tags-input"
+                           value="{{ problem.tags if is_edit else '' }}"
+                           placeholder="AI 自动生成……"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">
+                </div>
+            </div>
+        </div>
+
+        <!-- 提交 -->
+        <div class="flex gap-3 pt-2 border-t border-gray-100">
+            <button type="submit" class="px-6 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition shadow-sm">
+                {{ '💾 保存修改' if is_edit else '✅ 确认录入' }}
+            </button>
+            <a href="/problems" class="px-4 py-2.5 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 transition">取消</a>
+        </div>
+    </form>
+</div>
+
+<script>
+// 难度星级
+document.getElementById('difficulty-select').addEventListener('click', function(e) {
+    if (e.target.tagName === 'LABEL') {
+        const value = parseInt(e.target.dataset.value);
+        document.getElementById('difficulty-input').value = value;
+        this.querySelectorAll('label').forEach((l, i) => {
+            l.style.opacity = i < value ? '1' : '0.3';
+        });
+    }
+});
+
+function setDifficultyStars(value) {
+    document.getElementById('difficulty-input').value = value;
+    document.querySelectorAll('#difficulty-select label').forEach((l, i) => {
+        l.style.opacity = i < value ? '1' : '0.3';
+    });
+}
+
+// AI 分析
+async function startAnalysis() {
+    const btn = document.getElementById('ai-btn');
+    const status = document.getElementById('ai-status');
+    const title = document.getElementById('title-input').value.trim();
+    const content = document.getElementById('content-input').value.trim();
+    const myAnswer = document.getElementById('myanswer-input').value.trim();
+
+    if (!title && !content) {
+        status.innerHTML = '<span class="text-red-500">请先输入题目标题或内容</span>';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = '⏳ 分析中……';
+    status.innerHTML = '<span class="text-indigo-500">⌛ AI 正在分析题目……</span>';
+
+    try {
+        const resp = await fetch('/ai/analyze-problem', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title, content, my_answer: myAnswer})
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            status.innerHTML = '<span class="text-red-500">❌ ' + data.error + '</span>';
+            btn.disabled = false;
+            btn.textContent = '🤖 AI 分析';
+            return;
+        }
+
+        // 填入所有字段
+        if (data.answer)       document.getElementById('answer-input').value = data.answer;
+        if (data.error_reason) document.getElementById('error-input').value = data.error_reason;
+        if (data.tags)         document.getElementById('tags-input').value = data.tags;
+        if (data.difficulty)   setDifficultyStars(parseInt(data.difficulty));
+
+        // 高亮效果
+        ['answer-input','error-input','tags-input'].forEach(function(id) {
+            const el = document.getElementById(id);
+            if (el.value) {
+                el.classList.add('ring-2', 'ring-green-300');
+                setTimeout(function() { el.classList.remove('ring-2', 'ring-green-300'); }, 2000);
+            }
+        });
+
+        status.innerHTML = '<span class="text-green-600">✅ 分析完成！请核对后保存</span>';
+        btn.textContent = '🔄 重新分析';
+    } catch (err) {
+        status.innerHTML = '<span class="text-red-500">❌ 请求失败: ' + err.message + '</span>';
+    }
+    btn.disabled = false;
+}
+</script>
+{% endblock %}

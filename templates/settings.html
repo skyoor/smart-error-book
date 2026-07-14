@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}LLM 设置 - 智能错题本{% endblock %}
+{% block content %}
+<div class="max-w-xl space-y-6">
+    <h1 class="text-2xl font-bold text-gray-800">⚙️ LLM API 设置</h1>
+    <p class="text-sm text-gray-400">配置你的 OpenAI 兼容 API，即可使用 AI 讲解、举一反三等智能功能。支持 DeepSeek、通义千问、智谱、OpenAI 等。</p>
+
+    <!-- 已有配置列表 -->
+    {% if configs %}
+    <div class="space-y-2">
+        {% for cfg in configs %}
+        <div class="bg-white rounded-lg border p-3 flex items-center justify-between {{ 'ring-2 ring-indigo-300' if cfg.is_active else 'border-gray-200' }}">
+            <div>
+                <span class="text-sm font-medium text-gray-700">{{ cfg.name }}</span>
+                <span class="text-xs text-gray-400 ml-2">{{ cfg.model }}</span>
+                <span class="text-xs text-gray-300 ml-2">{{ cfg.api_base }}</span>
+                {% if cfg.is_active %}
+                <span class="text-xs bg-green-100 text-green-600 px-1.5 py-0.5 rounded ml-2">使用中</span>
+                {% endif %}
+            </div>
+            <div class="flex gap-2">
+                {% if not cfg.is_active %}
+                <form method="post" action="/settings/activate/{{ cfg.id }}" style="display:inline">
+                    <button class="text-xs text-indigo-500 hover:underline">启用</button>
+                </form>
+                {% endif %}
+                <form method="post" action="/settings/delete/{{ cfg.id }}" style="display:inline"
+                      onsubmit="return confirm('确定删除这个配置吗？')">
+                    <button class="text-xs text-red-400 hover:underline">删除</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- 添加/编辑配置表单 -->
+    <form method="post" action="/settings" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+        <h2 class="text-lg font-semibold text-gray-700">{{ '添加 API 配置' if not edit_config else '编辑配置' }}</h2>
+
+        {% if edit_config %}
+        <input type="hidden" name="config_id" value="{{ edit_config.id }}">
+        {% endif %}
+
+        <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">API 类型</label>
+            <select name="api_type" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">
+                <option value="anthropic" {{ 'selected' if not edit_config or edit_config.api_type == 'anthropic' }}>Anthropic 格式 (DeepSeek Anthropic / Claude)</option>
+                <option value="openai" {{ 'selected' if edit_config and edit_config.api_type == 'openai' }}>OpenAI 格式 (OpenAI / 通义千问 / 智谱)</option>
+            </select>
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">配置名称</label>
+            <input type="text" name="name" required
+                   value="{{ edit_config.name if edit_config else 'DeepSeek V4 Pro' }}"
+                   placeholder="例：DeepSeek / 通义千问"
+                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">API 地址 (Base URL)</label>
+            <input type="text" name="api_base" required
+                   value="{{ edit_config.api_base if edit_config else 'https://api.deepseek.com/anthropic' }}"
+                   placeholder="https://api.deepseek.com/anthropic"
+                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">
+            <p class="text-xs text-gray-400 mt-1">常用: DeepSeek: https://api.deepseek.com/v1 | 通义千问: https://dashscope.aliyuncs.com/compatible-mode/v1</p>
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">API Key</label>
+            <input type="password" name="api_key" required
+                   value="{{ edit_config.api_key if edit_config else '' }}"
+                   placeholder="sk-..."
+                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-600 mb-1">模型名称（文本 + 拍照 OCR 统一）</label>
+            <input type="text" name="model" required
+                   value="{{ edit_config.model if edit_config else 'deepseek-v4-pro' }}"
+                   placeholder="deepseek-v4-pro / gpt-4o / qwen-vl-plus"
+                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300">
+            <p class="text-xs text-gray-400 mt-1">需选支持图片识别的视觉模型，所有任务共用</p>
+        </div>
+
+        <div class="flex gap-3">
+            <button type="submit" class="px-6 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition">
+                💾 保存配置
+            </button>
+            <button type="button"
+                    hx-post="/settings/test"
+                    hx-include="[name='api_type'],[name='api_base'],[name='api_key'],[name='model']"
+                    hx-target="#test-result"
+                    hx-swap="innerHTML"
+                    class="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 transition">
+                🔌 测试连接
+            </button>
+        </div>
+        <div id="test-result" class="text-sm"></div>
+    </form>
+</div>
+{% endblock %}

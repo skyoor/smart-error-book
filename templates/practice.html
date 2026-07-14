@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}练习模式 - 智能错题本{% endblock %}
+{% block content %}
+<div class="max-w-3xl space-y-6">
+    <h1 class="text-2xl font-bold text-gray-800">✍️ 练习模式</h1>
+    <p class="text-sm text-gray-400">选中一道错题，输入你的答案，AI 会帮你批改并给出解析。</p>
+
+    {% if current_problem %}
+    <!-- ===== 正在练习某道题 ===== -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4 animate-fade-in">
+        <!-- 题目信息 -->
+        <div class="flex items-center gap-2 flex-wrap">
+            {% if current_problem.tags %}
+            {% for t in current_problem.tags.split(',') %}
+            <span class="text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded">{{ t.strip() }}</span>
+            {% endfor %}
+            {% endif %}
+            <span class="text-xs text-gray-400">难度: {% for i in range(current_problem.difficulty) %}⭐{% endfor %}</span>
+        </div>
+
+        <div class="border-l-4 border-indigo-300 pl-4">
+            <h2 class="font-semibold text-gray-700 text-lg">{{ current_problem.title }}</h2>
+            {% if current_problem.content %}
+            <div class="mt-2 text-gray-600 text-sm whitespace-pre-wrap">{{ current_problem.content }}</div>
+            {% endif %}
+        </div>
+
+        <!-- AI 错因诊断按钮 -->
+        {% if current_problem.my_answer %}
+        <div class="bg-orange-50 rounded-lg p-3">
+            <div class="text-xs text-orange-500 font-medium mb-1">📌 你当时的错误答案: {{ current_problem.my_answer }}</div>
+        </div>
+        <div>
+            <button type="button"
+                    hx-post="/ai/diagnose/{{ current_problem.id }}"
+                    hx-target="#diagnose-result"
+                    hx-swap="innerHTML"
+                    class="text-xs text-purple-500 hover:text-purple-700 underline">
+                🤖 AI 诊断：我为什么会做错？
+            </button>
+            <div id="diagnose-result" class="mt-2"></div>
+        </div>
+        {% endif %}
+
+        <!-- 答题区 -->
+        <form hx-post="/practice/{{ current_problem.id }}/submit"
+              hx-target="#practice-feedback"
+              hx-swap="innerHTML"
+              class="space-y-3 border-t border-gray-100 pt-4">
+            <label class="block text-sm font-medium text-gray-600">✏️ 请输入你的答案：</label>
+            <textarea name="user_answer" rows="4"
+                      placeholder="在这里写下你的解题步骤和答案……"
+                      class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-300"
+                      autofocus></textarea>
+            <div class="flex gap-2">
+                <button type="submit"
+                        class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition">
+                    📝 提交批改
+                </button>
+                <a href="/practice" class="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg text-sm hover:bg-gray-50 transition">
+                    换一道
+                </a>
+            </div>
+        </form>
+        <div id="practice-feedback"></div>
+    </div>
+
+    <!-- 该题的练习历史 -->
+    {% if history %}
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h3 class="text-sm font-semibold text-gray-600 mb-2">📋 本题练习历史</h3>
+        <div class="space-y-2">
+            {% for h in history %}
+            <div class="text-xs border-b border-gray-50 pb-2">
+                <span class="text-gray-400">{{ h.created_at.strftime('%m-%d %H:%M') }}</span>
+                <span class="ml-2 {{ 'text-green-500' if h.is_correct else 'text-red-500' }}">
+                    {{ '✅ 正确' if h.is_correct else '❌ 错误' }}
+                </span>
+                {% if h.error_type %}
+                <span class="ml-1 text-gray-400">| {{ h.error_type }}</span>
+                {% endif %}
+                <div class="text-gray-500 mt-1 line-clamp-2">{{ h.ai_feedback[:200] }}{% if h.ai_feedback|length > 200 %}...{% endif %}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <!-- ===== 练习首页：选择题目 ===== -->
+    <div class="grid grid-cols-2 gap-4">
+        <!-- 题目列表 -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h2 class="text-sm font-semibold text-gray-600 mb-3">📝 选择要练习的错题</h2>
+            {% if problems %}
+            <div class="space-y-1 max-h-96 overflow-y-auto">
+                {% for p in problems %}
+                <a href="/practice/{{ p.id }}"
+                   class="block px-3 py-2 rounded-lg hover:bg-indigo-50 text-sm transition group">
+                    <span class="text-gray-700 group-hover:text-indigo-600">{{ p.title }}</span>
+                    <span class="text-xs text-gray-300 ml-1">⭐{{ p.difficulty }}</span>
+                    {% if p.tags %}
+                    <span class="text-xs text-gray-400 ml-1">| {{ p.tags[:30] }}{% if p.tags|length > 30 %}...{% endif %}</span>
+                    {% endif %}
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-gray-400 text-sm">还没有错题，<a href="/problems/add" class="text-indigo-500">先去录入</a></p>
+            {% endif %}
+        </div>
+
+        <!-- 练习统计 -->
+        <div class="space-y-4">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+                <h2 class="text-sm font-semibold text-gray-600 mb-3">📊 练习统计</h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="text-center">
+                        <div class="text-2xl font-bold text-indigo-600">{{ practice_stats.total_attempts|default(0) }}</div>
+                        <div class="text-xs text-gray-400">总练习次数</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl font-bold {{ 'text-green-500' if practice_stats.accuracy >= 60 else 'text-orange-500' }}">
+                            {{ practice_stats.accuracy }}%
+                        </div>
+                        <div class="text-xs text-gray-400">正确率</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 最近练习记录 -->
+            {% if history %}
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+                <h2 class="text-sm font-semibold text-gray-600 mb-2">🕐 最近练习</h2>
+                <div class="space-y-1">
+                    {% for h in history[:10] %}
+                    <div class="text-xs flex justify-between py-1 border-b border-gray-50 last:border-0">
+                        <span class="text-gray-500 truncate max-w-[200px]">{{ h.problem.title if h.problem else '题目已删除' }}</span>
+                        <span class="{{ 'text-green-500' if h.is_correct else 'text-red-500' }}">
+                            {{ '✅' if h.is_correct else '❌' }}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.practice-result h1, .practice-result h2, .practice-result h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 8px 0 4px;
+}
+.practice-result ul, .practice-result ol {
+    padding-left: 16px;
+}
+</style>
+{% endblock %}

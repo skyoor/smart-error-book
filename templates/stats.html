@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}统计 - 智能错题本{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold text-gray-800">📊 学习统计</h1>
+
+    <!-- 概览 -->
+    <div class="grid grid-cols-4 gap-3">
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-indigo-600">{{ stats.total_problems }}</div>
+            <div class="text-xs text-gray-400">总错题</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-orange-500">{{ stats.due_today }}</div>
+            <div class="text-xs text-gray-400">今日待复习</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-green-500">{{ hotmap_total }}</div>
+            <div class="text-xs text-gray-400">30天复习量</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-purple-500">{{ all_tags|length if all_tags else 0 }}</div>
+            <div class="text-xs text-gray-400">知识点标签</div>
+        </div>
+    </div>
+
+    <!-- 图表区 -->
+    <div class="grid grid-cols-2 gap-4">
+        <!-- 标签分布 -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h2 class="text-sm font-semibold text-gray-600 mb-3">🏷️ 标签分布 (Top 10)</h2>
+            {% if stats.tag_distribution %}
+            <canvas id="tagChart" height="200"></canvas>
+            {% else %}
+            <p class="text-gray-400 text-sm text-center py-8">还没有标签数据</p>
+            {% endif %}
+        </div>
+
+        <!-- 难度分布 -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h2 class="text-sm font-semibold text-gray-600 mb-3">⭐ 难度分布</h2>
+            <canvas id="difficultyChart" height="200"></canvas>
+        </div>
+
+        <!-- 复习热力图 -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 col-span-2">
+            <h2 class="text-sm font-semibold text-gray-600 mb-3">🔥 30天复习热力图</h2>
+            <canvas id="hotmapChart" height="80"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+// ===== 标签分布柱状图 =====
+{% if stats.tag_distribution %}
+const tagCtx = document.getElementById('tagChart').getContext('2d');
+new Chart(tagCtx, {
+    type: 'bar',
+    data: {
+        labels: [{% for t in stats.tag_distribution %}'{{ t.name }}'{{ ',' if not loop.last }}{% endfor %}],
+        datasets: [{
+            label: '题目数',
+            data: [{% for t in stats.tag_distribution %}{{ t.count }}{{ ',' if not loop.last }}{% endfor %}],
+            backgroundColor: 'rgba(99, 102, 241, 0.7)',
+            borderRadius: 4,
+        }]
+    },
+    options: {
+        indexAxis: 'y',
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+});
+{% endif %}
+
+// ===== 难度分布 =====
+const diffCtx = document.getElementById('difficultyChart').getContext('2d');
+new Chart(diffCtx, {
+    type: 'bar',
+    data: {
+        labels: ['⭐', '⭐⭐', '⭐⭐⭐', '⭐⭐⭐⭐', '⭐⭐⭐⭐⭐'],
+        datasets: [{
+            label: '题目数',
+            data: [{% for d in range(1,6) %}{{ stats.difficulty_distribution.get(d, 0) }}{{ ',' if not loop.last }}{% endfor %}],
+            backgroundColor: ['#f97316','#f59e0b','#eab308','#22c55e','#16a34a'],
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+});
+
+// ===== 复习热力图 =====
+const hotCtx = document.getElementById('hotmapChart').getContext('2d');
+new Chart(hotCtx, {
+    type: 'bar',
+    data: {
+        labels: [{% for h in stats.review_hotmap %}'{{ h.date[-5:] }}'{{ ',' if not loop.last }}{% endfor %}],
+        datasets: [{
+            label: '复习量',
+            data: [{% for h in stats.review_hotmap %}{{ h.count }}{{ ',' if not loop.last }}{% endfor %}],
+            backgroundColor: '#818cf8', borderRadius: 2,
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+            x: { ticks: { maxTicksLimit: 15, font: { size: 9 } } },
+            y: { beginAtZero: true, ticks: { stepSize: 1 } }
+        }
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}学习进度 - 智能错题本{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <h1 class="text-2xl font-bold text-gray-800">📈 学习进度追踪</h1>
+
+    <!-- 整体概览 -->
+    <div class="grid grid-cols-4 gap-3">
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-indigo-600">{{ progress.total_problems }}</div>
+            <div class="text-xs text-gray-400">总错题</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-green-500">{{ progress.mastered_problems }}</div>
+            <div class="text-xs text-gray-400">已掌握</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold {{ 'text-green-500' if progress.mastery_rate >= 60 else 'text-orange-500' }}">
+                {{ progress.mastery_rate }}%
+            </div>
+            <div class="text-xs text-gray-400">掌握率</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 text-center">
+            <div class="text-2xl font-bold text-indigo-600">{{ progress.total_practice }}</div>
+            <div class="text-xs text-gray-400">累计练习</div>
+        </div>
+    </div>
+
+    <!-- 进度条 -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-sm font-semibold text-gray-600 mb-3">🎯 整体掌握进度</h2>
+        <div class="bg-gray-100 rounded-full h-6 overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-400 to-green-400 h-6 rounded-full flex items-center justify-end pr-2 transition-all duration-500"
+                 style="width: {{ progress.mastery_rate }}%">
+                <span class="text-xs text-white font-bold">{{ progress.mastery_rate }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 按标签掌握度 -->
+    {% if progress.tag_mastery %}
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-sm font-semibold text-gray-600 mb-3">🏷️ 按标签掌握度 (Top 8)</h2>
+        <div class="space-y-3">
+            {% for item in progress.tag_mastery %}
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-gray-600 font-medium">#{{ item.tag }}</span>
+                    <span class="text-gray-400">
+                        掌握 {{ item.mastered }}/{{ item.total }}
+                        {% if item.practice_accuracy > 0 %}
+                        | 练习正确率 {{ item.practice_accuracy }}%
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="bg-gray-100 rounded-full h-4">
+                    <div class="rounded-full h-4 transition-all duration-500 {{ 'bg-green-400' if item.mastery_rate >= 60 else 'bg-yellow-400' if item.mastery_rate >= 30 else 'bg-red-400' }}"
+                         style="width: {{ item.mastery_rate }}%">
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 雷达图 -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-sm font-semibold text-gray-600 mb-3">🕸️ 标签掌握雷达图</h2>
+        <canvas id="radarChart" height="300"></canvas>
+    </div>
+    {% endif %}
+
+    <!-- 错误类型分布 -->
+    {% if error_types %}
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-sm font-semibold text-gray-600 mb-3">🔍 错误类型分布</h2>
+        <div class="grid grid-cols-2 gap-4">
+            <div><canvas id="errorTypeChart" height="200"></canvas></div>
+            <div class="space-y-2 self-center">
+                {% for name, count in error_types.items() %}
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-gray-600 w-16">{{ name }}</span>
+                    <div class="flex-1 bg-gray-100 rounded-full h-3">
+                        <div class="bg-purple-400 h-3 rounded-full"
+                             style="width: {% if error_max > 0 %}{{ (count / error_max * 100)|int }}{% else %}0{% endif %}%">
+                        </div>
+                    </div>
+                    <span class="text-xs text-gray-400 w-6 text-right">{{ count }}次</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-8 text-center">
+        <div class="text-4xl mb-2">📝</div>
+        <p class="text-gray-400 text-sm">还没有练习记录。去<a href="/practice" class="text-indigo-500">练习模式</a>做题，系统会追踪你的错误类型和掌握程度。</p>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+// ===== 雷达图 =====
+{% if progress.tag_mastery %}
+const radarCtx = document.getElementById('radarChart').getContext('2d');
+new Chart(radarCtx, {
+    type: 'radar',
+    data: {
+        labels: [{% for item in progress.tag_mastery %}'#{{ item.tag }}'{{ ',' if not loop.last }}{% endfor %}],
+        datasets: [{
+            label: 'SM-2 掌握率 %',
+            data: [{% for item in progress.tag_mastery %}{{ item.mastery_rate }}{{ ',' if not loop.last }}{% endfor %}],
+            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+            borderColor: 'rgba(99, 102, 241, 0.8)',
+            borderWidth: 2,
+            pointBackgroundColor: 'rgba(99, 102, 241, 1)',
+        }]
+    },
+    options: {
+        responsive: true,
+        scales: { r: { beginAtZero: true, max: 100, ticks: { stepSize: 20, font: { size: 10 } } } },
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } }
+    }
+});
+{% endif %}
+
+// ===== 错误类型饼图 =====
+{% if error_types %}
+const errCtx = document.getElementById('errorTypeChart').getContext('2d');
+new Chart(errCtx, {
+    type: 'doughnut',
+    data: {
+        labels: [{% for name, count in error_types.items() %}'{{ name }}'{{ ',' if not loop.last }}{% endfor %}],
+        datasets: [{
+            data: [{% for name, count in error_types.items() %}{{ count }}{{ ',' if not loop.last }}{% endfor %}],
+            backgroundColor: ['#f43f5e','#f97316','#eab308','#6366f1','#8b5cf6','#ec4899'],
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } } }
+    }
+});
+{% endif %}
+</script>
+{% endblock %}

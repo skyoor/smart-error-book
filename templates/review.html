@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}复习 - 智能错题本{% endblock %}
+{% block content %}
+<div class="max-w-2xl space-y-4">
+    <div class="flex items-center justify-between">
+        <h1 class="text-2xl font-bold text-gray-800">🔄 今日复习</h1>
+        <span class="text-sm text-gray-400">还剩 {{ review_items|length }} 道</span>
+    </div>
+
+    {% if review_items %}
+    <div id="review-area">
+        {% set item = review_items[0] %}
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4" id="review-card-{{ item.problem_id }}">
+            <!-- 标签 + 难度 -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs text-gray-400">难度: {% for i in range(item.difficulty) %}⭐{% endfor %}</span>
+                {% if item.tags %}
+                {% for t in item.tags.split(',') %}
+                <span class="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">{{ t.strip() }}</span>
+                {% endfor %}
+                {% endif %}
+            </div>
+
+            <!-- 题目内容 -->
+            <div class="border-l-4 border-indigo-300 pl-4">
+                <h2 class="font-semibold text-gray-700 text-lg">{{ item.title }}</h2>
+                {% if item.content %}
+                <div class="mt-2 text-gray-600 text-sm whitespace-pre-wrap">{{ item.content }}</div>
+                {% endif %}
+            </div>
+
+            <!-- 我的错误答案 -->
+            {% if item.my_answer %}
+            <div class="bg-red-50 rounded-lg p-3">
+                <span class="text-xs text-red-400 font-medium">❌ 我当时的答案：</span>
+                <span class="text-sm text-red-600 ml-1">{{ item.my_answer }}</span>
+            </div>
+            {% endif %}
+
+            <!-- 点击显示正确答案 -->
+            <div class="mt-2">
+                <button onclick="revealAnswer(this)"
+                        class="px-4 py-2 bg-green-50 text-green-600 border border-green-200 rounded-lg text-sm hover:bg-green-100 transition">
+                    👁️ 点击显示正确答案
+                </button>
+                <div class="hidden mt-3 bg-green-50 rounded-lg p-4" id="answer-box">
+                    <span class="text-xs text-green-500 font-medium">✅ 正确答案：</span>
+                    <div class="text-sm text-green-700 mt-1 whitespace-pre-wrap">{{ item.answer }}</div>
+                    {% if item.error_reason %}
+                    <div class="mt-3 border-t border-green-200 pt-3">
+                        <span class="text-xs text-gray-400">📌 错误原因：</span>
+                        <span class="text-sm text-gray-500 ml-1">{{ item.error_reason }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- AI 按钮 -->
+            <div class="flex gap-2 mt-2">
+                <button type="button" hx-post="/ai/explain/{{ item.problem_id }}"
+                        hx-target="#ai-result-{{ item.problem_id }}" hx-swap="innerHTML"
+                        class="text-xs text-purple-500 hover:text-purple-700 underline">
+                    🤖 AI 讲解这道题
+                </button>
+                <button type="button" hx-post="/ai/similar/{{ item.problem_id }}"
+                        hx-target="#ai-result-{{ item.problem_id }}" hx-swap="innerHTML"
+                        class="text-xs text-purple-500 hover:text-purple-700 underline">
+                    📝 生成变式题
+                </button>
+            </div>
+            <div id="ai-result-{{ item.problem_id }}" class="mt-2 text-sm"></div>
+
+            <!-- 评分 -->
+            <div class="border-t border-gray-100 pt-4 mt-4" id="rating-area-{{ item.problem_id }}">
+                <p class="text-xs text-gray-400 mb-2">你对这道题的掌握程度：</p>
+                <div class="flex gap-2 flex-wrap" id="rating-buttons-{{ item.problem_id }}">
+                    {% for score, label, color in [
+                        (0, '全忘了 😰', 'bg-red-500 hover:bg-red-600'),
+                        (1, '有点模糊 🤔', 'bg-orange-400 hover:bg-orange-500'),
+                        (2, '想起来了但不太顺 💪', 'bg-yellow-400 hover:bg-yellow-500'),
+                        (3, '比较轻松 ✅', 'bg-green-400 hover:bg-green-500'),
+                        (4, '完全掌握 🎯', 'bg-green-600 hover:bg-green-700')
+                    ] %}
+                    <button onclick="submitRating({{ item.problem_id }}, {{ score }})"
+                            class="px-3 py-1.5 {{ color }} text-white rounded-lg text-xs font-medium transition">
+                        {{ label }}
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mt-3">
+            <div class="flex items-center gap-2 text-xs text-gray-400">
+                <span id="reviewed-count">0</span> / {{ review_items|length }} 已复习
+            </div>
+            <div class="bg-gray-100 rounded-full h-2 mt-1">
+                <div class="bg-indigo-500 h-2 rounded-full transition-all duration-300" style="width: 0%" id="progress-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
+        <div class="text-5xl mb-4">🎉</div>
+        <p class="text-gray-600 text-lg font-medium">今天没有需要复习的题目！</p>
+        <p class="text-gray-400 text-sm mt-1">去<a href="/problems" class="text-indigo-500">错题列表</a>看看</p>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+let reviewedCount = 0;
+const totalItems = {{ review_items|length }};
+
+function revealAnswer(btn) {
+    btn.style.display = 'none';
+    btn.nextElementSibling.classList.remove('hidden');
+}
+
+function submitRating(problemId, score) {
+    const buttons = document.querySelectorAll(`#rating-buttons-${problemId} button`);
+    buttons.forEach(b => b.disabled = true);
+    fetch(`/review/${problemId}/rate`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({score: score})
+    }).then(r => r.json()).then(data => {
+        reviewedCount++;
+        document.getElementById('reviewed-count').textContent = reviewedCount;
+        document.getElementById('progress-bar').style.width = (reviewedCount / totalItems * 100) + '%';
+        const card = document.getElementById(`review-card-${problemId}`);
+        card.style.transition = 'opacity 0.3s, transform 0.3s';
+        card.style.opacity = '0';
+        card.style.transform = 'translateX(-20px)';
+        setTimeout(() => {
+            card.remove();
+            if (reviewedCount >= totalItems) {
+                document.getElementById('review-area').innerHTML = `
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
+                        <div class="text-5xl mb-4">🎉</div>
+                        <p class="text-gray-600 text-lg font-medium">今天的复习完成啦！</p>
+                        <p class="text-gray-400 text-sm mt-1">明天再来，加油！</p>
+                        <a href="/" class="mt-3 inline-block px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">返回首页</a>
+                    </div>`;
+            }
+        }, 300);
+    });
+}
+</script>
+{% endblock %}

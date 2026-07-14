@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}错题列表 - 智能错题本{% endblock %}
+{% block content %}
+<div class="space-y-4">
+    <div class="flex items-center justify-between">
+        <h1 class="text-2xl font-bold text-gray-800">📝 错题列表</h1>
+        <a href="/problems/add" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700">➕ 录入错题</a>
+    </div>
+
+    <!-- 搜索和标签筛选 -->
+    <div class="flex gap-3 flex-wrap items-center">
+        <input type="search" name="search" placeholder="🔍 搜索题目..."
+               hx-get="/problems" hx-trigger="keyup changed delay:300ms"
+               hx-target="#problem-table" hx-include="[name='tag']"
+               class="px-3 py-2 border border-gray-300 rounded-lg text-sm w-64 focus:ring-2 focus:ring-indigo-300 outline-none">
+
+        {% if current_tag %}
+        <span class="inline-flex items-center gap-1 text-xs bg-indigo-100 text-indigo-600 px-2 py-1 rounded">
+            #{{ current_tag }}
+            <a href="/problems" class="hover:text-red-500">✕</a>
+        </span>
+        {% endif %}
+
+        <span class="text-xs text-gray-400">共 <span id="problem-count">{{ problems|length }}</span> 道</span>
+    </div>
+
+    <!-- 错题表格 -->
+    <div id="problem-table" class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        {% if problems %}
+        <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+                <tr>
+                    <th class="text-left px-4 py-3">题目</th>
+                    <th class="text-center px-4 py-3">难度</th>
+                    <th class="text-center px-4 py-3">下次复习</th>
+                    <th class="text-right px-4 py-3">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in problems %}
+                <tr class="border-t border-gray-50 hover:bg-gray-50/50 transition">
+                    <td class="px-4 py-3">
+                        <div class="font-medium text-gray-700">{{ p.title }}</div>
+                        {% if p.tags %}
+                        <div class="flex gap-1 mt-1 flex-wrap">
+                            {% for tag in p.tags.split(',') %}
+                            <a href="/problems?tag={{ tag.strip() }}"
+                               class="text-xs bg-gray-100 text-gray-500 hover:bg-indigo-100 hover:text-indigo-600 px-1.5 py-0.5 rounded transition">
+                                {{ tag.strip() }}
+                            </a>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        {% for i in range(p.difficulty) %}⭐{% endfor %}
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        {% if p.next_review_date %}
+                            {% if p.next_review_date <= today_str %}
+                            <span class="text-orange-500 font-medium">今天</span>
+                            {% else %}
+                            <span class="text-gray-400">{{ p.next_review_date }}</span>
+                            {% endif %}
+                        {% else %}
+                        <span class="text-gray-300">-</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                        <a href="/problems/{{ p.id }}/edit" class="text-indigo-500 hover:text-indigo-700 text-xs mr-2">编辑</a>
+                        <button hx-post="/problems/{{ p.id }}/delete"
+                                hx-confirm="确定删除「{{ p.title }}」吗？"
+                                hx-target="closest tr" hx-swap="outerHTML"
+                                class="text-red-400 hover:text-red-600 text-xs">删除</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="text-center py-12 text-gray-400">
+            <div class="text-4xl mb-3">📭</div>
+            <p>还没有错题，开始录入吧！</p>
+            <a href="/problems/add" class="text-indigo-500 text-sm mt-2 inline-block">➕ 录入第一道错题</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
